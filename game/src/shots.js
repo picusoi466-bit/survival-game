@@ -1,195 +1,205 @@
-// Emberfall Vale — screenshot scenes: deterministic, playable moments.
-// One clear job: build each named shot (?shot=day|night|craft|threat) from a
-// fixed seed, then drive it forward with a small autopilot that plays the
-// real rules (walk, gather, craft, fight) for a fixed number of ticks, so
-// the frame a screenshot takes is what real play looks like — and the same
-// seed always gives the same frame.
-import { CONFIG } from './config.js';
-import { createWorld, advanceTime, nearestResource, addCampfire } from './world.js';
-import { createPlayer, movePlayer, updateGathering, eatBerry } from './player.js';
-import { createCreature, spawnNightWolves, spawnDayAnimals, swingAt } from './creatures.js';
-import { craft } from './crafting.js';
-import { createRng, randRange } from './random.js';
+// The screenshot scenes behind ?shot=title|day|night|base. Each one plays the
+// real rules forward from a fresh world for a fixed number of steps, steered by
+// a simple autopilot (gather by day, fight by the fire at night, craft when it
+// can), so the frame is what a real game looks like and the same seed always
+// gives the same frame.
+import { CYCLE_SECONDS, DAY_SECONDS, PLAYER, STEP } from './config.js';
+import { SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 
-const SHOT_TICKS = 60 * 7; // 7 seconds of play at 60 ticks a second
+const SAMPLE = STEP;
 
-export const SHOT_CAPTIONS = {
-  day: 'DAY 1 — MORNING · GATHER WOOD BEFORE NIGHTFALL',
-  night: 'NIGHT 1 — THE CAMPFIRE HOLDS THE WOLVES BACK',
-  craft: 'DAY 1 — AFTERNOON · CRAFTING BEFORE DARK',
-  threat: 'NIGHT 1 — A WOLF ATTACKS · SPEAR UP!',
-};
-
-// Place the player in a clearing with the named resources close by, so the
-// autopilot never has to walk far. Returns the placed player.
-function stageClearing(game, wanted) {
-  const { world, player } = game;
-  const cx = CONFIG.WORLD_W / 2;
-  const cy = CONFIG.WORLD_H / 2;
-  player.x = cx;
-  player.y = cy;
-  // Nudge the nearest resources of each wanted kind into a ring around the
-  // player, so the scene always reads: trees, rocks, bushes in view.
-  const ring = { tree: 0, rock: 1, bush: 2, fibre: 3 };
-  const counts = {};
-  for (const r of world.resources) {
-    if (!wanted.includes(r.kind)) continue;
-    const n = counts[r.kind] ?? 0;
-    if (n >= 4) continue;
-    counts[r.kind] = n + 1;
-    const slot = ring[r.kind] + n * 1.7;
-    const a = (slot * Math.PI * 2) / 6.4;
-    const d = 150 + (n % 2) * 130;
-    r.x = cx + Math.cos(a) * d;
-    r.y = cy + Math.sin(a) * d;
-  }
-  return player;
+function dist(ax, ay, bx, by) {
+  return Math.hypot(ax - bx, ay - by);
 }
 
-// An autopilot that walks to the nearest wanted resource and gathers it,
-// then moves on to the next kind. Pure function of the game state.
-function gatherAutopilot(game, kinds, dt) {
-  const { world, player } = game;
-  const target = nearestResource(world, player.x, player.y, 4000, kinds);
-  if (!target) return;
-  const dx = target.x - player.x;
-  const dy = target.y - player.y;
-  const d = Math.hypot(dx, dy);
-  if (d > CONFIG.GATHER_RANGE * 0.8) {
-    movePlayer(player, dx, dy, dt);
-  } else {
-    updateGathering(player, world, true, dt);
-  }
-}
+/** Where the autopilot wants to go and do, from the world as it stands. When
+ * `passive` is true it holds by the fire and only swings at what is already
+ * on top of it — the night scene's stance, so the wolves stay visible. */
+function autopilot(world, passive) {
+  const s = world.state;
+  const p = s.player;
+  const input = { move: { x: 0, y: 0 }, attack: false, interact: false, craft: 0, eat: false, bandage: false, stoke: false };
+  const fire = s.structures.find((st) => st.kind === 'fire');
+  const fireDist = fire ? dist(p.x, p.y, fire.x, fire.y) : 9999;
+  const range = p.hasSpear ? PLAYER.spearRange : PLAYER.axeRange;
 
-function faceNearestWolf(game) {
-  const { player, creatures } = game;
-  let best = null;
-  let bestD = Infinity;
-  for (const c of creatures) {
-    if (c.kind !== 'wolf') continue;
-    const d = Math.hypot(c.x - player.x, c.y - player.y);
-    if (d < bestD) {
-      bestD = d;
-      best = c;
+  const go = (x, y) => {
+    const d = dist(p.x, p.y, x, y);
+    if (d < 4) return { x: 0, y: 0 };
+    return { x: (x - p.x) / d, y: (y - p.y) / d };
+  };
+
+  // Eat and heal before anything else.
+  if (p.hunger < 80 && (p.inv.cooked > 0 || p.inv.berry > 0 || p.inv.mushroom > 0 || p.inv.meat > 0)) input.eat = true;
+  if (p.hp < 60 && p.inv.bandage > 0) input.bandage = true;
+
+  // A threat close by: walk at it and swing.
+  let threat = null;
+  let threatDist = Infinity;
+  for (const e of [...s.wolves, ...s.bats]) {
+    const d = dist(p.x, p.y, e.x, e.y);
+    if (d < threatDist) {
+      threatDist = d;
+      threat = e;
     }
   }
-  if (best) player.facing = Math.atan2(best.y - player.y, best.x - player.x);
-  return best;
+  if (threat && threatDist < (passive ? 70 : 260)) {
+    if (passive) {
+      if (threatDist < range) {
+        input.attack = true;
+        p.face = Math.atan2(threat.y - p.y, threat.x - p.x);
+      }
+      return input;
+    }
+    input.move = go(threat.x, threat.y);
+    if (threatDist < range) {
+      input.attack = true;
+      p.face = Math.atan2(threat.y - p.y, threat.x - p.x);
+    }
+    return input;
+  }
+  if (passive) {
+    if (fire && fireDist > 70) {
+      input.move = go(fire.x, fire.y);
+      return input;
+    }
+    if (fire && fire.fuel < 35 && p.inv.wood >= 1) input.stoke = true;
+    return input;
+  }
+
+  // Cold or a dying fire: get to the fire, then feed it.
+  if (world.phase() === 'night' && p.warmth < 50 && fireDist > 90) {
+    input.move = go(fire.x, fire.y);
+    return input;
+  }
+  if (fire && fire.fuel < 35 && p.inv.wood >= 1) {
+    if (fireDist > 80) {
+      input.move = go(fire.x, fire.y);
+      return input;
+    }
+    input.stoke = true;
+    return input;
+  }
+
+  // Craft when the pantry allows and nothing is chasing us.
+  const walls = s.structures.filter((st) => st.kind === 'wall').length;
+  const torches = s.structures.filter((st) => st.kind === 'torch').length;
+  const traps = s.structures.filter((st) => st.kind === 'trap').length;
+  if (p.inv.meat > 0 && fireDist < 100) {
+    input.craft = 6;
+    return input;
+  }
+  if (!p.hasSpear && p.inv.wood >= 3 && p.inv.stone >= 2) {
+    input.craft = 2;
+    return input;
+  }
+  if (walls < 4 && p.inv.wood >= 5) {
+    input.craft = 3;
+    return input;
+  }
+  if (torches < 3 && p.inv.wood >= 2 && p.inv.fiber >= 1) {
+    input.craft = 1;
+    return input;
+  }
+  if (p.inv.fiber >= 2 && p.inv.berry >= 1 && p.inv.bandage < 2) {
+    input.craft = 5;
+    return input;
+  }
+  if (traps < 2 && p.inv.wood >= 3 && p.inv.stone >= 2) {
+    input.craft = 4;
+    return input;
+  }
+
+  // Day work: the nearest thing worth gathering.
+  let target = null;
+  let targetKind = '';
+  let best = Infinity;
+  const consider = (list, kind) => {
+    for (const e of list) {
+      if (e.done || e.amount === 0) continue;
+      const d = dist(p.x, p.y, e.x, e.y);
+      if (d < best) {
+        best = d;
+        target = e;
+        targetKind = kind;
+      }
+    }
+  };
+  consider(s.trees, 'chop');
+  consider(s.rocks, 'mine');
+  consider(s.bushes, 'pick');
+  consider(s.fibers, 'pick');
+  consider(s.mushrooms, 'pick');
+  if (target) {
+    if (targetKind === 'chop' || targetKind === 'mine') {
+      if (best < range) {
+        input.attack = true;
+        p.face = Math.atan2(target.y - p.y, target.x - p.x);
+      } else {
+        input.move = go(target.x, target.y);
+      }
+    } else if (best < PLAYER.gatherRange) {
+      input.interact = true;
+    } else {
+      input.move = go(target.x, target.y);
+    }
+    return input;
+  }
+
+  // Nothing left nearby: drift back to the fire and wait for night.
+  if (fireDist > 60) input.move = go(fire.x, fire.y);
+  return input;
 }
 
-// Build the named scene on a fresh game object. Returns { ticks, step }:
-// `step(game, dt)` runs one autopilot tick; after `ticks` ticks main.js
-// freezes the frame for the screenshot.
-export function setupShot(game, name, seed) {
-  const rng = createRng(seed * 7919 + 13);
-  game.shot = name;
-  game.shotCaption = SHOT_CAPTIONS[name] ?? '';
-  game.mode = 'playing';
-  game.world = createWorld(seed);
-  game.creatures = spawnDayAnimals(game.world, rng);
-  const { world, player } = game;
-  player.x = CONFIG.WORLD_W / 2;
-  player.y = CONFIG.WORLD_H / 2;
+function simulate(world, seconds, passive) {
+  const steps = Math.round(seconds / SAMPLE);
+  for (let i = 0; i < steps; i += 1) {
+    if (world.state.over || world.state.won) break;
+    world.step(SAMPLE, autopilot(world, passive));
+  }
+}
 
+/**
+ * Set `world` to the named scene (title, day, night or base; any other name is
+ * title) and return the screen to draw over it.
+ */
+export function stageShot(name, world) {
+  world.reset();
   if (name === 'day') {
-    world.time = 0.16; // bright morning
-    stageClearing(game, ['tree', 'rock', 'bush', 'fibre']);
-    return {
-      ticks: SHOT_TICKS,
-      step: (g, dt) => gatherAutopilot(g, ['tree', 'bush', 'fibre'], dt),
-    };
+    simulate(world, 46);
+    return { screen: SCREEN_PLAY };
   }
-
   if (name === 'night') {
-    world.time = 0.8; // deep night
-    game.nightSpawnedDay = world.day; // wolves are placed by hand below
-    stageClearing(game, ['tree', 'rock']);
-    player.inv = { wood: 9, stone: 6, berries: 5, fibre: 4 };
-    addCampfire(world, player.x + 70, player.y - 40);
-    // Wolves closing in from the dark, held at the fire's edge — close
-    // enough to be seen in the firelight.
-    const wolves = spawnNightWolves(world, player, rng, 4);
-    wolves[0].x = player.x + 240;
-    wolves[0].y = player.y - 150;
-    wolves[1].x = player.x - 250;
-    wolves[1].y = player.y - 110;
-    wolves[2].x = player.x + 190;
-    wolves[2].y = player.y + 220;
-    wolves[3].x = player.x - 200;
-    wolves[3].y = player.y + 210;
-    game.creatures.push(...wolves);
-    return {
-      ticks: 60 * 5,
-      step: (g, dt) => {
-        // The survivor tends the fire, watching the wolves circle.
-        g.player.facing = Math.atan2(
-          g.creatures[0].y - g.player.y,
-          g.creatures[0].x - g.player.x,
-        );
-      },
-    };
+    // Day of gathering, then the first night: the survivor holds by the fire
+    // while the first wolves close in through the firelight.
+    simulate(world, DAY_SECONDS);
+    simulate(world, 13, true);
+    return { screen: SCREEN_PLAY };
   }
-
-  if (name === 'craft') {
-    world.time = 0.38; // golden afternoon
-    stageClearing(game, ['tree', 'rock', 'bush']);
-    player.inv = { wood: 12, stone: 8, berries: 6, fibre: 6 };
-    player.hasSpear = true;
-    // A campfire built moments ago, smoke still rising.
-    addCampfire(world, player.x + 80, player.y + 30);
-    game.craftOpen = true;
-    game.message = 'Campfire built — its light holds the wolves back.';
-    game.messageTime = 999;
-    return {
-      ticks: 60 * 2,
-      step: (g, dt) => gatherAutopilot(g, ['tree'], dt),
-    };
+  if (name === 'base') {
+    // Play until day 3 in daylight, with the crafting panel open.
+    let guard = 0;
+    while (guard < 420) {
+      simulate(world, 10);
+      guard += 10;
+      if (world.state.day >= 3 && world.phase() === 'day' && world.timeOfDay() > 12 && world.timeOfDay() < 55) break;
+      if (world.state.over || world.state.won) break;
+    }
+    // Walk home so the camera frames the camp: fire, palisade ring, torches.
+    const fire = world.state.structures.find((st) => st.kind === 'fire');
+    if (fire && !world.state.over && !world.state.won) {
+      for (let i = 0; i < Math.round(9 / SAMPLE); i += 1) {
+        const p = world.state.player;
+        const d = Math.hypot(fire.x - p.x, fire.y - p.y);
+        const move = d < 50 ? { x: 0, y: 0 } : { x: (fire.x - p.x) / d, y: (fire.y - p.y) / d };
+        world.step(SAMPLE, { move, attack: false, interact: false, craft: 0, eat: false, bandage: false, stoke: false });
+      }
+    }
+    world.state.showCraft = true;
+    return { screen: SCREEN_PLAY };
   }
-
-  // threat
-  world.time = 0.76; // night falling, moon up
-  game.nightSpawnedDay = world.day; // wolves are placed by hand below
-  stageClearing(game, ['tree']);
-  player.inv = { wood: 4, stone: 2, berries: 3, fibre: 2 };
-  player.hasSpear = true;
-  player.health = 85;
-  player.hunger = 48;
-  addCampfire(world, player.x - 120, player.y + 90);
-  const wolves = spawnNightWolves(world, player, rng, 3);
-  wolves[0].x = player.x + 150;
-  wolves[0].y = player.y - 60;
-  wolves[1].x = player.x + 280;
-  wolves[1].y = player.y + 170;
-  wolves[2].x = player.x - 320;
-  wolves[2].y = player.y - 220;
-  // The lead wolf is an alpha: tough enough to still be fighting when the
-  // frame freezes, so the shot shows combat, not an empty field.
-  wolves[0].health = 9;
-  wolves[1].health = 6;
-  game.creatures.push(...wolves);
-  return {
-    ticks: 60 * 4,
-    step: (g, dt) => {
-      const wolf = faceNearestWolf(g);
-      if (wolf && g.player.swingCooldown <= 0) {
-        const d = Math.hypot(wolf.x - g.player.x, wolf.y - g.player.y);
-        if (d < CONFIG.SPEAR_RANGE + 20) {
-          g.player.swing = 1;
-          g.player.swingCooldown = CONFIG.SPEAR_COOLDOWN;
-          const hit = swingAt(g.player, g.creatures);
-          for (const c of hit) {
-            if (c.health <= 0) g.player.kills += 1;
-          }
-        }
-      }
-      // Step back toward the fire while fighting.
-      const fire = g.world.structures.find((s) => s.kind === 'campfire');
-      if (fire) {
-        const dx = fire.x - g.player.x;
-        const dy = fire.y - g.player.y;
-        if (Math.hypot(dx, dy) > 130) movePlayer(g.player, dx, dy, dt);
-      }
-    },
-  };
+  // The title is a calm morning: the world idles, nothing is gathered.
+  const idle = { move: { x: 0, y: 0 }, attack: false, interact: false, craft: 0, eat: false, bandage: false, stoke: false };
+  for (let i = 0; i < Math.round(6 / SAMPLE); i += 1) world.step(SAMPLE, idle);
+  return { screen: SCREEN_TITLE };
 }

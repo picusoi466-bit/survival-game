@@ -1,92 +1,66 @@
-// Emberfall Vale — configuration: every tunable number of the game lives here.
-// One clear job: constants for the world, the player, the creatures, the day
-// cycle, gathering, crafting and the HUD. Nothing here runs game logic.
-export const CONFIG = {
-  // World
-  WORLD_W: 2600,
-  WORLD_H: 1900,
-  VIEW_W: 1280,
-  VIEW_H: 800,
-  TILE: 64,
+// Cinderwood — Survive the Long Night. Tuning and rules in one place.
+export const STEP = 1 / 60;
+export const VIEW_W = 1280;
+export const VIEW_H = 800;
+export const WORLD_W = 1700;
+export const WORLD_H = 1250;
 
-  // Day / night: one full day lasts DAY_LENGTH seconds of real play.
-  DAY_LENGTH: 150,
-  DAY_START: 0.06, // dawn, just after midnight in the cycle
-  NIGHT_START: 0.62, // dusk begins
-  NIGHT_END: 0.96, // dawn returns
+export const DAY_SECONDS = 75;
+export const NIGHT_SECONDS = 45;
+export const CYCLE_SECONDS = DAY_SECONDS + NIGHT_SECONDS;
+export const WIN_NIGHTS = 5;
 
-  // Player
-  PLAYER_SPEED: 235,
-  PLAYER_RADIUS: 18,
-  PLAYER_MAX_HEALTH: 100,
-  PLAYER_MAX_HUNGER: 100,
-  HUNGER_DRAIN_PER_SEC: 0.55,
-  STARVE_DAMAGE_PER_SEC: 2.2,
-  EAT_BERRY_HUNGER: 26,
-  EAT_BERRY_HEALTH: 4,
+export const BEST_KEY = 'cinderwood-best-days';
 
-  // Gathering: stand close and hold E (or click) until the bar fills.
-  GATHER_RANGE: 78,
-  GATHER_TIME_TREE: 1.15,
-  GATHER_TIME_ROCK: 1.5,
-  GATHER_TIME_BUSH: 0.8,
-  GATHER_TIME_FIBRE: 0.7,
-  TREE_WOOD: 3,
-  TREE_HITS: 3,
-  ROCK_STONE: 3,
-  ROCK_HITS: 4,
-  BUSH_BERRIES: 4,
-  BUSH_HITS: 2,
-  FIBRE_YIELD: 3,
-  FIBRE_HITS: 1,
-
-  // Combat
-  SPEAR_RANGE: 92,
-  SPEAR_ARC: 1.15,
-  SPEAR_DAMAGE: 2,
-  SPEAR_COOLDOWN: 0.42,
-  PUNCH_RANGE: 58,
-  PUNCH_DAMAGE: 1,
-  PUNCH_COOLDOWN: 0.5,
-  WOLF_HEALTH: 4,
-  WOLF_SPEED: 168,
-  WOLF_BITE_DAMAGE: 9,
-  WOLF_BITE_COOLDOWN: 1.1,
-  BOAR_HEALTH: 6,
-  BOAR_SPEED: 120,
-  BOAR_CHARGE_SPEED: 265,
-  BOAR_DAMAGE: 7,
-
-  // Night
-  WOLVES_PER_NIGHT: 4,
-  FIRE_LIGHT_RADIUS: 260,
-  PLAYER_LIGHT_RADIUS: 130,
-  WOLF_FIRE_KEEPOUT: 210,
-
-  // Crafting recipes: [wood, stone, berries, fibre]
-  RECIPES: {
-    campfire: { name: 'Campfire', cost: { wood: 5, stone: 3 }, key: '1', blurb: 'Light that keeps wolves back' },
-    spear: { name: 'Wooden Spear', cost: { wood: 3, fibre: 2 }, key: '2', blurb: 'Reach + damage in a fight' },
-    wall: { name: 'Palisade Wall', cost: { wood: 4 }, key: '3', blurb: 'A wolf-proof barrier' },
-    torch: { name: 'Torch', cost: { wood: 1, fibre: 1 }, key: '4', blurb: 'Carry light into the dark' },
-  },
-
-  // Colours of the vale, by time of day.
-  PALETTE: {
-    grassDay: '#5d9b4a',
-    grassNight: '#1d2f22',
-    grassDusk: '#4a6b3f',
-    dirt: '#8a6b46',
-    water: '#3f7fa8',
-    waterNight: '#16324a',
-  },
+export const PLAYER = {
+  radius: 16,
+  speed: 175,
+  maxHp: 100,
+  maxHunger: 100,
+  maxWarmth: 100,
+  axeDamage: 1,
+  axeRange: 62,
+  spearDamage: 2,
+  spearRange: 84,
+  swingSeconds: 0.42,
+  gatherRange: 70,
 };
 
-// Hotbar slots, in order: wood, stone, berries, fibre, spear.
-export const HOTBAR = [
-  { id: 'wood', label: 'Wood', icon: '🪵', color: '#8a5a2b' },
-  { id: 'stone', label: 'Stone', icon: '🪨', color: '#9aa0a6' },
-  { id: 'berries', label: 'Berries', icon: '🫐', color: '#c0392b' },
-  { id: 'fibre', label: 'Fibre', icon: '🌿', color: '#7cb342' },
-  { id: 'spear', label: 'Spear', icon: '🗡', color: '#d8c08a' },
-];
+export const WOLF = { radius: 15, speed: 128, hp: 3, damage: 8, meat: 1 };
+export const ALPHA = { radius: 21, speed: 142, hp: 6, damage: 14, meat: 2 };
+export const BAT = { radius: 11, speed: 168, hp: 1, damage: 5, meat: 0 };
+
+export const COSTS = {
+  torch: { wood: 2, fiber: 1 },
+  spear: { wood: 3, stone: 2 },
+  wall: { wood: 5 },
+  trap: { wood: 3, stone: 2 },
+  bandage: { fiber: 2, berry: 1 },
+  cooked: { meat: 1 },
+};
+
+export const FOOD = { berry: 20, mushroom: 12, cooked: 45, meat: 10 };
+export const BANDAGE_HEAL = 30;
+export const FIRE_FUEL_MAX = 100;
+export const FIRE_LIGHT_RADIUS = 230;
+export const TORCH_LIGHT_RADIUS = 135;
+
+// Drain rates (per second).
+export const HUNGER_DRAIN = 0.42;
+export const WARMTH_NIGHT_DRAIN = 1.15;
+export const WARMTH_RAIN_MULT = 1.5;
+export const WARMTH_FIRE_RESTORE = 26;
+export const STARVE_DPS = 2;
+export const FREEZE_DPS = 3;
+export const FIRE_FUEL_DAY = 0.35;
+export const FIRE_FUEL_NIGHT = 0.8;
+export const STOKE_WOOD = 1;
+export const STOKE_FUEL = 34;
+
+export const EVENT_NONE = 0;
+export const EVENT_HIT = 1;
+export const EVENT_OVER = 2;
+export const EVENT_WIN = 4;
+export const EVENT_PICKUP = 8;
+export const EVENT_CRAFT = 16;
+export const EVENT_CHOP = 32;

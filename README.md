@@ -1,51 +1,23 @@
-# Emberfall Vale — a survival game
+# Cinderwood — Survive the Long Night
 
-[![make.fun](https://make.fun/badge/best-survival-game-20261130-2200.svg)](https://make.fun/bounty/best-survival-game-20261130-2200?utm_source=github&utm_medium=readme&utm_campaign=best-survival-game-20261130-2200)
-[![rank](https://make.fun/badge/best-survival-game-20261130-2200/picusoi466-bit/survival-game/rank.svg)](https://make.fun/bounty/best-survival-game-20261130-2200?utm_source=github&utm_medium=readme&utm_campaign=best-survival-game-20261130-2200)
+[![Cinderwood](https://make.fun/badge/best-survival-game-20261130-2200.svg)](https://make.fun/bounty/best-survival-game-20261130-2200?utm_source=github&utm_medium=readme&utm_campaign=best-survival-game-20261130-2200)
+[![rank](https://make.fun/badge/best-survival-game-20261130-2200/picusoi466-bit/survival-game/rank.svg)](https://make.fun/bounty/best-survival-game-20261130-2200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-survival-game-20261130-2200)
 [![reward](https://make.fun/badge/best-survival-game-20261130-2200/picusoi466-bit/survival-game/reward.svg)](https://make.fun/bounty/best-survival-game-20261130-2200?utm_source=github&utm_medium=readme&utm_campaign=best-survival-game-20261130-2200)
 
-A 2D top-down survival game that runs entirely from static files in a desktop browser. You are the last keeper of Emberfall Vale: gather by day, craft before dark, and keep the campfire lit — because when night falls, the wolves hunt.
+A 2D survival game for the make.fun bounty "Make the best survival game". You wake in a pine clearing with a campfire, an axe, and five nights ahead of you.
+
+**Gather by day.** Chop pines for wood, break rocks for stone, pick berries, mushrooms and fiber. **Craft by the fire.** Torches to hold the dark back, a spear to fight with, palisade walls and spike traps around your camp, bandages from fiber and berries, and meat roasted over the fire. **Hold the light at night.** Gloomwolves hunt after dark, murk bats from the second night, and an alpha stalks the clearing from the third. Warmth drains away from the fire — stoke it with wood or freeze. Survive all five nights and the dawn is yours.
 
 ## How to play
 
-- **Gather** — walk up to a pine, rock, berry bush or flax plant and hold **E** (or hold the mouse) to collect wood, stone, berries and fibre.
-- **Eat** — hunger drains over time; press **Q** to eat berries. Starving drains health.
-- **Craft** — press **C** and then **1–4**: a campfire (5 wood + 3 stone), a wooden spear (3 wood + 2 fibre), a palisade wall (4 wood), a torch (1 wood + 1 fibre).
-- **Fight** — click or press **Space** to swing your spear. Wolves circle outside the campfire's light; boars charge if you get too close.
-- **Survive** — each dawn starts a new day. Your score grows with days survived, resources gathered, wolves driven off and things crafted.
+- **WASD / arrows** — move · **Click / Space** — chop, mine, fight (click aims the swing)
+- **E** — gather berries, fiber, mushrooms · **Q** — eat · **H** — bandage · **F** — stoke the campfire
+- **1–6** — craft torch, spear, palisade, trap, bandage, roast meat · **C** — craft panel · **P** — pause
 
-## Controls
-
-| Key | Action |
-| --- | --- |
-| WASD / arrows | Move |
-| E (hold) / mouse hold | Gather |
-| Click / Space | Attack |
-| Q | Eat berries |
-| C, then 1–4 | Crafting menu |
-| P / Esc | Pause |
-| M | Mute sound |
-| R | Restart after game over |
-
-## Day and night
-
-One day lasts 150 seconds. Daylight is for gathering; at dusk the light fades, and at night wolves spawn and hunt you. A lit campfire keeps them at the edge of its glow — build one before dark, and stay near it.
-
-## Sound
-
-Tiny WebAudio synth beeps only (chop, pickup, craft, hurt, wolf howl). No audio files, no network requests.
-
-## Play locally
+## Run it
 
 ```sh
-node serve.ts
-# open http://localhost:8080
+node serve.ts   # then open http://localhost:8080
 ```
 
-## Screenshots
-
-The four screenshots in `screenshots/` are deterministic renders of the game's own code (`game/src/shots.js` drives each scene from a fixed seed): a bright morning of gathering, a night by the campfire with wolves closing in, the crafting menu in the afternoon, and a spear fight with a wolf.
-
-## Entry
-
-Built for the make.fun bounty [best-survival-game-20261130-2200](https://make.fun/bounty/best-survival-game-20261130-2200). `main.ts` (Node 22, standard library only) copies `game/` and `screenshots/` to `/output` and writes `dossier.json` with the vendored `vendor/makefun-game.ts`.
+The game is plain static files under `game/` — no build step, no network requests. `main.ts` (Node 22) hands the entry in: it copies `game/` and `screenshots/` to `/output` and writes `/output/dossier.json` with the vendored make.fun library.
